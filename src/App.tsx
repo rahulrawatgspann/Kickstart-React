@@ -3,7 +3,9 @@ import {
   getHeader,
   getFooter,
   getPage,
+  getProductApiConfiguration,
   getLocaleFromPath,
+  hasContentstackConfig,
   initLivePreview,
 } from "./lib/contentstack";
 
@@ -18,44 +20,135 @@ import Header from "./components/Header";
 import Footer from "./components/Footer";
 import PageBlocks from "./PageBlocks";
 import DynamicPage from "./pages/DynamicPage";
+import ProductApiConfigurationPage from "./components/ProductApiConfigurationPage";
+import type { ProductApiConfiguration } from "./lib/types";
+
+const PRODUCT_API_CONFIGURATION_UID = "blt3967bd844af67a0d";
 
 function App() {
   const [page, setPage] = useState<Page>();
+  const [productApiConfiguration, setProductApiConfiguration] =
+    useState<ProductApiConfiguration>();
   const [header, setHeader] = useState<any>();
   const [footer, setFooter] = useState<any>();
+  const [loadError, setLoadError] = useState<string>();
+  const [isLoading, setIsLoading] = useState(true);
 
   const getContent = async () => {
-    const pathname = window.location.pathname;
-    const locale = getLocaleFromPath(pathname);
+    try {
+      const pathname = window.location.pathname;
+      const locale = getLocaleFromPath(pathname);
+      const pageUrl = pathname.replace(/^\/(en|fr|de|es)/, "") || "/";
 
-    const pageUrl =
-      pathname.replace(/^\/(en|fr|de|es)/, "") || "/";
+      if (pageUrl === "/product") {
+        const [productConfig, headerData, footerData] = await Promise.all([
+          getProductApiConfiguration(PRODUCT_API_CONFIGURATION_UID, locale),
+          getHeader(locale),
+          getFooter(locale),
+        ]);
+        setProductApiConfiguration(productConfig);
+        setHeader(headerData);
+        setFooter(footerData);
+        setLoadError(undefined);
 
-    const pageData = await getPage(pageUrl, locale);
+        if ("setPageContext" in ContentstackLivePreview) {
+          ContentstackLivePreview.setPageContext({
+            entryUid: productConfig.uid || PRODUCT_API_CONFIGURATION_UID,
+            contentTypeUid: "product_api_configuration",
+          });
+        }
+        return;
+      }
 
-    if (pageData && "setPageContext" in ContentstackLivePreview) {
-      ContentstackLivePreview.setPageContext({
-        entryUid: pageData.uid,
-        contentTypeUid: "page",
-      });
+      const pageData = await getPage(pageUrl, locale);
+
+      if (pageData && "setPageContext" in ContentstackLivePreview) {
+        ContentstackLivePreview.setPageContext({
+          entryUid: pageData.uid,
+          contentTypeUid: "page",
+        });
+      }
+
+      const headerData = await getHeader(locale);
+      const footerData = await getFooter(locale);
+
+      setPage(pageData);
+      setHeader(headerData);
+      setFooter(footerData);
+      setLoadError(undefined);
+    } catch (error) {
+      console.error("CONTENT FETCH ERROR:", error);
+      setLoadError(
+        "Could not load page content. Check the Contentstack settings and browser console, then try again.",
+      );
+    } finally {
+      setIsLoading(false);
     }
-
-    const headerData = await getHeader(locale);
-    const footerData = await getFooter(locale);
-
-    setPage(pageData);
-    setHeader(headerData);
-    setFooter(footerData);
   };
 
   useEffect(() => {
-    initLivePreview();
+    if (!hasContentstackConfig) return;
+
     queueMicrotask(() => {
-      void getContent();
+      try {
+        initLivePreview();
+        ContentstackLivePreview.onEntryChange(getContent);
+        void getContent();
+      } catch (error) {
+        console.error("CONTENTSTACK INITIALIZATION ERROR:", error);
+        setLoadError("Could not initialize Contentstack. Check your settings.");
+        setIsLoading(false);
+      }
     });
-    ContentstackLivePreview.onEntryChange(getContent);
   }, []);
 
+  if (!hasContentstackConfig) {
+    return (
+      <main className="mx-auto max-w-2xl p-8">
+        <h1 className="mb-4 text-3xl font-bold">Contentstack setup required</h1>
+        <p className="mb-4">
+          The app is running, but it cannot load content until the required
+          Contentstack settings are added.
+        </p>
+        <ol className="list-inside list-decimal space-y-2">
+          <li>Copy <code>.env.example</code> to <code>.env</code>.</li>
+          <li>
+            Set <code>VITE_CONTENTSTACK_API_KEY</code>,{" "}
+            <code>VITE_CONTENTSTACK_DELIVERY_TOKEN</code>, and{" "}
+            <code>VITE_CONTENTSTACK_ENVIRONMENT</code>.
+          </li>
+          <li>Restart the Vite dev server.</li>
+        </ol>
+      </main>
+    );
+  }
+
+  if (isLoading) {
+    return <main className="p-8" role="status">Loading page content...</main>;
+  }
+
+  if (loadError) {
+    return (
+      <main className="mx-auto max-w-2xl p-8">
+        <h1 className="mb-4 text-3xl font-bold">Unable to display this page</h1>
+        <p role="alert">{loadError}</p>
+      </main>
+    );
+  }
+
+  if (productApiConfiguration) {
+    return (
+      <>
+        <Header data={header} />
+        <main className="product-api-configuration-page">
+          <section className="p-4">
+            <ProductApiConfigurationPage config={productApiConfiguration} />
+          </section>
+        </main>
+        <Footer data={footer} />
+      </>
+    );
+  }
   return (
     <>
       <Header data={header} />

@@ -61,3 +61,12 @@ export interface Page {
     button_style?: string;
   };
 }
+export interface ProductApiConfiguration {
+  uid?: string;
+  title?: string;
+  api_url?: string;
+  page_heading?: string;
+  category?: string;
+  product_limit?: number;
+  show_sorting?: boolean;
+}
