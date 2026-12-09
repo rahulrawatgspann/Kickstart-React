@@ -131,6 +131,14 @@ npm install
 npm run dev
 ```
 
+### Product listing page
+
+Open `http://localhost:5173/en/product` to view the product listing page. The route
+loads the `product_api_configuration` entry configured in `src/App.tsx`; its
+`api_url` should point to a browser-accessible products API, such as
+`https://dummyjson.com/products?limit=30`. Set the Contentstack variables in
+`.env` and restart the dev server before opening the page.
+
 ### See your page visually
 
 ### In the browser
